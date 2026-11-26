@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Badanie poznawcze — 3-back i Test Zegarków</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      margin: 0;
+      padding: 24px;
+      background: #f6f7f9;
+      color: #111;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      background: #fff;
+      border-radius: 12px;
+      padding: 28px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+    }
+    .hidden { display: none !important; }
+    h1, h2 { margin-top: 0; }
+    p { line-height: 1.55; }
+    .input-group { margin: 20px 0; max-width: 360px; }
+    .input-group label { display: block; font-weight: 600; margin-bottom: 6px; }
+    .input-group input {
+      width: 100%;
+      padding: 10px 12px;
+      font-size: 16px;
+      border: 1px solid #bbb;
+      border-radius: 8px;
+    }
+    .error-msg { color: #b91c1c; font-weight: 600; font-size: 14px; margin-top: 6px; }
+    .btn {
+      padding: 12px 22px;
+      font-size: 16px;
+      font-weight: 600;
+      border-radius: 8px;
+      border: 1px solid #111;
+      background: #111;
+      color: #fff;
+      cursor: pointer;
+    }
+    .btn:hover { background: #2b2b2b; }
+    .btn-secondary {
+      background: #fff;
+      color: #111;
+      border: 1px solid #999;
+    }
+    .btn-secondary:hover { background: #f0f0f0; }
+
+    /* 3-back */
+    .stimulus-box {
+      height: 220px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 96px;
+      font-weight: 700;
+      margin: 24px 0;
+      border: 2px dashed #ddd;
+      border-radius: 12px;
+      background: #fafafa;
+      user-select: none;
+    }
+    .controls-row {
+      display: flex;
+      gap: 14px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-top: 16px;
+    }
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      font-size: 15px;
+      color: #444;
+      margin-bottom: 12px;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* Zegarki */
+    .clock-topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      background: #f3f4f6;
+      border-radius: 8px;
+    }
+    .timer-badge {
+      font-weight: 700;
+      font-size: 18px;
+      color: #111;
+    }
+    .tool-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .tool-btn {
+      padding: 8px 14px;
+      font-size: 14px;
+      border-radius: 6px;
+      border: 1px solid #888;
+      background: #fff;
+      color: #111;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .tool-btn.active {
+      background: #111;
+      color: #fff;
+      border-color: #111;
+    }
+    .canvas-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      border: 2px solid #333;
+      border-radius: 10px;
+      overflow: hidden;
+      background: #fff;
+      touch-action: none;
+    }
+    .canvas-stage canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #bgCanvas { pointer-events: none; z-index: 1; }
+    #drawCanvas { z-index: 2; cursor: crosshair; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- EKRAN 0: POWITANIE I KOD BADANEGO -->
+    <section id="screen-intro">
+      <h1>Badanie poznawcze</h1>
+      <p>
+        Przed Tobą dwa krótkie zadania: <strong>zadanie pamięci roboczej (3-back)</strong>
+        oraz <strong>test rysowania zegarów</strong>. Wpisz swój kod badanego, aby rozpocząć.
+      </p>
+      <div class="input-group">
+        <label for="participant-input">Kod badanego</label>
+        <input id="participant-input" type="text" placeholder="np. B01" autocomplete="off" />
+        <div id="participant-error" class="error-msg hidden">Podaj kod badanego przed rozpoczęciem.</div>
+      </div>
+      <button id="start-btn" class="btn">Rozpocznij badanie</button>
+    </section>
+
+    <!-- EKRAN 1: INSTRUKCJA 3-BACK -->
+    <section id="screen-3back-intro" class="hidden">
+      <h2>Część 1: Zadanie 3-back</h2>
+      <p>
+        Na ekranie będą pojawiać się kolejno litery. Twoim zadaniem jest nacisnąć przycisk
+        <strong>„ZGODNA (3 wstecz)”</strong> (lub klawisz <strong>SPACJA</strong> / <strong>J</strong>),
+        gdy bieżąca litera jest <strong>taka sama jak litera wyświetlana 3 kroki wcześniej</strong>.
+      </p>
+      <p>Jeśli litera nie zgadza się z literą sprzed 3 kroków, nie naciskaj przycisku „ZGODNA”.</p>
+      <button id="begin-3back-btn" class="btn">Start 3-back</button>
+    </section>
+
+    <!-- EKRAN 2: PRZEBIEG 3-BACK -->
+    <section id="screen-3back-run" class="hidden">
+      <div class="status-bar">
+        <span>Badany: <strong id="hud-pid-3back"></strong></span>
+        <span>Próba: <strong id="hud-trial">0 / 0</strong></span>
+        <span id="hud-feedback"></span>
+      </div>
+      <div id="stimulus-box" class="stimulus-box">—</div>
+      <div class="controls-row">
+        <button id="match-btn" class="btn">ZGODNA (3 wstecz)</button>
+      </div>
+    </section>
+
+    <!-- EKRAN 3: PRZEJŚCIE DO TESTU ZEGARKÓW -->
+    <section id="screen-between" class="hidden">
+      <h2>Część 1 zakończona</h2>
+      <p>
+        Dziękujemy za wykonanie zadania 3-back. Za chwilę przejdziesz do
+        <strong>testu zegarków</strong>.
+      </p>
+      <p>
+        Masz maksymalnie <strong>2 minuty (120 s)</strong>. Rysuj na planszy (myszką, rysikiem lub palcem),
+        a po zakończeniu kliknij <strong>„Zakończ i zapisz rysunek”</strong>.
+      </p>
+      <button id="begin-clock-btn" class="btn">Przejdź do testu zegarków</button>
+    </section>
+
+    <!-- EKRAN 4: TEST ZEGARKÓW -->
+    <section id="screen-clock-run" class="hidden">
+      <div class="clock-topbar">
+        <div>Badany: <strong id="hud-pid-clock"></strong></div>
+        <div class="timer-badge">Pozostały czas: <span id="clock-timer">02:00</span></div>
+      </div>
+
+      <div class="tool-row">
+        <button id="tool-pen" class="tool-btn active" type="button">Rysik (czarny)</button>
+        <button id="tool-red" class="tool-btn" type="button">Czerwony</button>
+        <button id="tool-eraser" class="tool-btn" type="button">Gumka</button>
+        <button id="tool-undo" class="tool-btn" type="button">Cofnij kreskę</button>
+        <button id="tool-clear" class="tool-btn" type="button">Wyczyść rysunek</button>
+      </div>
+
+      <div id="canvas-stage" class="canvas-stage">
+        <canvas id="bgCanvas"></canvas>
+        <canvas id="drawCanvas"></canvas>
+      </div>
+
+      <div class="controls-row" style="justify-content: flex-end; margin-top: 18px;">
+        <button id="finish-clock-btn" class="btn" type="button">Zakończ i zapisz rysunek</button>
+      </div>
+    </section>
+
+    <!-- EKRAN 5: ZAKOŃCZENIE -->
+    <section id="screen-end" class="hidden">
+      <h2>Dziękujemy! Oba zadania zostały zakończone.</h2>
+      <p>
+        Twój kod badanego: <strong id="end-pid"></strong>.
+        Wyniki są przekazywane do arkusza i na Dysk Google. Możesz zamknąć kartę przeglądarki.
+      </p>
+    </section>
+  </div>
+
+  <script>
+    // Wklej tutaj swój aktualny link wdrożenia Google Apps Script zakończony na /exec
+    const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbwsAGwooSM4paHM4AxbieIEiDWwcxPNxtou-S_b3NWXCCtxQJyb7KKvhqRJJtnF-oCl/exec";
+
+    // Kandydujące nazwy pliku obrazka w tym samym katalogu co index.html
+    const IMG_CANDIDATES = [
+      "./zegarki.png",
+      "zegarki.png",
+      "./zegarki.jpg",
+      "zegarki.jpg"
+    ];
+
+    // Parametry 3-back
+    const N_BACK = 3;
+    const TOTAL_TRIALS = 30;
+    const STIMULUS_MS = 1400;
+    const ISI_MS = 600;
+    const LETTERS = ["B", "C", "D", "F", "G", "H", "K", "L", "M", "N", "P", "R", "S", "T"];
+
+    let participantId = "";
+    let currentSection = "screen-intro";
+
+    // Stan 3-back
+    let sequence = [];
+    let trialIndex = 0;
+    let trialShownAt = 0;
+    let respondedThisTrial = false;
+    let trialTimerId = null;
+    let isiTimerId = null;
+    let stats = {
+      trialsTotal: 0,
+      hits: 0,
+      misses: 0,
+      falseAlarms: 0,
+      correctRejections: 0,
+      rts: []
+    };
+
+    // Stan testu zegarków
+    const bgCanvas = document.getElementById("bgCanvas");
+    const bgCtx = bgCanvas.getContext("2d");
+    const drawCanvas = document.getElementById("drawCanvas");
+    const drawCtx = drawCanvas.getContext("2d");
+    const stageEl = document.getElementById("canvas-stage");
+
+    let clockBgImage = null;
+    let clockStartMs = 0;
+    let clockTimerId = null;
+    let clockFinished = false;
+    let currentTool = "pen";
+    let isDrawing = false;
+    let strokes = [];
+    let currentStroke = null;
+
+    function showSection(id) {
+      const sections = [
+        "screen-intro",
+        "screen-3back-intro",
+        "screen-3back-run",
+        "screen-between",
+        "screen-clock-run",
+        "screen-end"
+      ];
+      sections.forEach(s => {
+        document.getElementById(s).classList.toggle("hidden", s !== id);
+      });
+      currentSection = id;
+    }
+
+    function postToSheet(payload) {
+      if (!WEBHOOK_URL || !WEBHOOK_URL.startsWith("https://script.google.com/")) {
+        console.warn("Brak poprawnego WEBHOOK_URL");
+        return Promise.resolve();
+      }
+      return fetch(WEBHOOK_URL, {
+        method: "POST",
+        mode: "no-cors",
+        body: JSON.stringify(payload)
+      })
+        .then(() => {
+          console.log("Wysłano payload:", payload.test);
+        })
+        .catch(err => {
+          console.error("Błąd wysyłki:", payload.test, err);
+        });
+    }
+
+    // --- EKRAN 0: START ---
+    const pidInput = document.getElementById("participant-input");
+    const pidError = document.getElementById("participant-error");
+    document.getElementById("start-btn").addEventListener("click", () => {
+      const val = pidInput.value.trim();
+      if (!val) {
+        pidError.classList.remove("hidden");
+        pidInput.focus();
+        return;
+      }
+      pidError.classList.add("hidden");
+      participantId = val;
+      document.getElementById("hud-pid-3back").textContent = participantId;
+      document.getElementById("hud-pid-clock").textContent = participantId;
+      document.getElementById("end-pid").textContent = participantId;
+      showSection("screen-3back-intro");
+    });
+
+    // --- CZĘŚĆ 1: 3-BACK ---
+    function generate3BackSequence(length) {
+      const seq = [];
+      for (let i = 0; i < length; i++) {
+        if (i >= N_BACK && Math.random() < 0.3) {
+          seq.push(seq[i - N_BACK]);
+        } else {
+          let candidate = LETTERS[Math.floor(Math.random() * LETTERS.length)];
+          if (i >= N_BACK && candidate === seq[i - N_BACK]) {
+            const others = LETTERS.filter(l => l !== seq[i - N_BACK]);
+            candidate = others[Math.floor(Math.random() * others.length)];
+          }
+          seq.push(candidate);
+        }
+      }
+      return seq;
+    }
+
+    function start3Back() {
+      sequence = generate3BackSequence(TOTAL_TRIALS);
+      trialIndex = 0;
+      stats = {
+        trialsTotal: TOTAL_TRIALS,
+        hits: 0,
+        misses: 0,
+        falseAlarms: 0,
+        correctRejections: 0,
+        rts: []
+      };
+      showSection("screen-3back-run");
+      runNextTrial();
+    }
+
+    function finalizeCurrentTrial() {
+      if (trialIndex < 0 || trialIndex >= sequence.length) return;
+      const isTarget = trialIndex >= N_BACK && sequence[trialIndex] === sequence[trialIndex - N_BACK];
+      if (respondedThisTrial) {
+        if (isTarget) stats.hits++;
+        else stats.falseAlarms++;
+      } else {
+        if (isTarget) stats.misses++;
+        else stats.correctRejections++;
+      }
+    }
+
+    function runNextTrial() {
+      clearTimeout(trialTimerId);
+      clearTimeout(isiTimerId);
+
+      if (trialIndex >= TOTAL_TRIALS) {
+        finish3Back();
+        return;
+      }
+
+      respondedThisTrial = false;
+      const letter = sequence[trialIndex];
+      document.getElementById("hud-trial").textContent = `${trialIndex + 1} / ${TOTAL_TRIALS}`;
+      document.getElementById("hud-feedback").textContent = "";
+      document.getElementById("stimulus-box").textContent = letter;
+      trialShownAt = performance.now();
+
+      trialTimerId = setTimeout(() => {
+        document.getElementById("stimulus-box").textContent = "";
+        isiTimerId = setTimeout(() => {
+          finalizeCurrentTrial();
+          trialIndex++;
+          runNextTrial();
+        }, ISI_MS);
+      }, STIMULUS_MS);
+    }
+
+    function handleMatchResponse() {
+      if (currentSection !== "screen-3back-run") return;
+      if (respondedThisTrial) return;
+      respondedThisTrial = true;
+      const rt = Math.round(performance.now() - trialShownAt);
+      stats.rts.push(rt);
+      document.getElementById("hud-feedback").textContent = "Zarejestrowano";
+    }
+
+    function finish3Back() {
+      const totalTargetsAndNonTargets = stats.hits + stats.misses + stats.falseAlarms + stats.correctRejections;
+      const correctTotal = stats.hits + stats.correctRejections;
+      const accuracyPct = totalTargetsAndNonTargets > 0
+        ? Math.round((correctTotal / totalTargetsAndNonTargets) * 100)
+        : 0;
+      const meanRtMs = stats.rts.length > 0
+        ? Math.round(stats.rts.reduce((a, b) => a + b, 0) / stats.rts.length)
+        : 0;
+
+      const summary = {
+        timestampIso: new Date().toISOString(),
+        participantId,
+        trialsTotal: stats.trialsTotal,
+        hits: stats.hits,
+        misses: stats.misses,
+        falseAlarms: stats.falseAlarms,
+        correctRejections: stats.correctRejections,
+        accuracyPct,
+        meanRtMs
+      };
+
+      postToSheet({ test: "3back", summary });
+      showSection("screen-between");
+    }
+
+    document.getElementById("begin-3back-btn").addEventListener("click", start3Back);
+    document.getElementById("match-btn").addEventListener("click", handleMatchResponse);
+    document.addEventListener("keydown", e => {
+      if (currentSection === "screen-3back-run" && (e.code === "Space" || e.key.toLowerCase() === "j")) {
+        e.preventDefault();
+        handleMatchResponse();
+      }
+    });
+
+    // --- CZĘŚĆ 2: TEST ZEGARKÓW ---
+    function syncCanvasSizes() {
+      const rect = stageEl.getBoundingClientRect();
+      const w = Math.max(300, Math.round(rect.width));
+      const h = Math.max(225, Math.round(rect.height));
+      if (bgCanvas.width !== w || bgCanvas.height !== h) {
+        bgCanvas.width = w;
+        bgCanvas.height = h;
+        drawCanvas.width = w;
+        drawCanvas.height = h;
+        redrawBackground();
+        redrawStrokes();
+      }
+    }
+
+    function redrawBackground() {
+      bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+      bgCtx.fillStyle = "#ffffff";
+      bgCtx.fillRect(0, 0, bgCanvas.width, bgCanvas.height);
+      if (clockBgImage) {
+        const scale = Math.min(bgCanvas.width / clockBgImage.width, bgCanvas.height / clockBgImage.height);
+        const dw = clockBgImage.width * scale;
+        const dh = clockBgImage.height * scale;
+        const dx = (bgCanvas.width - dw) / 2;
+        const dy = (bgCanvas.height - dh) / 2;
+        bgCtx.drawImage(clockBgImage, dx, dy, dw, dh);
+      }
+    }
+
+    function redrawStrokes() {
+      drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+      drawCtx.lineCap = "round";
+      drawCtx.lineJoin = "round";
+
+      for (const stroke of strokes) {
+        if (!stroke.points || stroke.points.length === 0) continue;
+        drawCtx.save();
+        if (stroke.tool === "eraser") {
+          drawCtx.globalCompositeOperation = "destination-out";
+          drawCtx.strokeStyle = "rgba(0,0,0,1)";
+          drawCtx.lineWidth = 24;
+        } else {
+          drawCtx.globalCompositeOperation = "source-over";
+          drawCtx.strokeStyle = stroke.tool === "red" ? "#dc2626" : "#111111";
+          drawCtx.lineWidth = 3.5;
+        }
+        drawCtx.beginPath();
+        drawCtx.moveTo(stroke.points[0].x * drawCanvas.width, stroke.points[0].y * drawCanvas.height);
+        for (let i = 1; i < stroke.points.length; i++) {
+          drawCtx.lineTo(stroke.points[i].x * drawCanvas.width, stroke.points[i].y * drawCanvas.height);
+        }
+        if (stroke.points.length === 1) {
+          drawCtx.lineTo(stroke.points[0].x * drawCanvas.width + 0.1, stroke.points[0].y * drawCanvas.height + 0.1);
+        }
+        drawCtx.stroke();
+        drawCtx.restore();
+      }
+    }
+
+    function getNormalizedPoint(e) {
+      const rect = drawCanvas.getBoundingClientRect();
+      return {
+        x: Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)),
+        y: Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height))
+      };
+    }
+
+    drawCanvas.addEventListener("pointerdown", e => {
+      if (clockFinished) return;
+      drawCanvas.setPointerCapture(e.pointerId);
+      isDrawing = true;
+      currentStroke = { tool: currentTool, points: [getNormalizedPoint(e)] };
+      strokes.push(currentStroke);
+      redrawStrokes();
+    });
+
+    drawCanvas.addEventListener("pointermove", e => {
+      if (!isDrawing || !currentStroke || clockFinished) return;
+      currentStroke.points.push(getNormalizedPoint(e));
+      redrawStrokes();
+    });
+
+    function endStroke(e) {
+      if (!isDrawing) return;
+      isDrawing = false;
+      currentStroke = null;
+      if (e && drawCanvas.hasPointerCapture(e.pointerId)) {
+        drawCanvas.releasePointerCapture(e.pointerId);
+      }
+    }
+
+    drawCanvas.addEventListener("pointerup", endStroke);
+    drawCanvas.addEventListener("pointercancel", endStroke);
+
+    function setTool(tool) {
+      currentTool = tool;
+      document.getElementById("tool-pen").classList.toggle("active", tool === "pen");
+      document.getElementById("tool-red").classList.toggle("active", tool === "red");
+      document.getElementById("tool-eraser").classList.toggle("active", tool === "eraser");
+    }
+
+    document.getElementById("tool-pen").addEventListener("click", () => setTool("pen"));
+    document.getElementById("tool-red").addEventListener("click", () => setTool("red"));
+    document.getElementById("tool-eraser").addEventListener("click", () => setTool("eraser"));
+    document.getElementById("tool-undo").addEventListener("click", () => {
+      if (clockFinished) return;
+      strokes.pop();
+      redrawStrokes();
+    });
+    document.getElementById("tool-clear").addEventListener("click", () => {
+      if (clockFinished) return;
+      strokes = [];
+      redrawStrokes();
+    });
+
+    window.addEventListener("resize", () => {
+      if (currentSection === "screen-clock-run") {
+        syncCanvasSizes();
+      }
+    });
+
+    function loadClockImageWithFallback() {
+      let idx = 0;
+      function tryNext() {
+        if (idx >= IMG_CANDIDATES.length) {
+          redrawBackground();
+          return;
+        }
+        const candidate = IMG_CANDIDATES[idx++];
+        const img = new Image();
+        img.onload = () => {
+          clockBgImage = img;
+          redrawBackground();
+        };
+        img.onerror = tryNext;
+        img.src = candidate;
+      }
+      tryNext();
+    }
+
+    function exportCompressedImageBase64() {
+      syncCanvasSizes();
+      const maxWidth = 1200;
+      const scale = bgCanvas.width > maxWidth ? maxWidth / bgCanvas.width : 1;
+      const outW = Math.round(bgCanvas.width * scale);
+      const outH = Math.round(bgCanvas.height * scale);
+
+      const merged = document.createElement("canvas");
+      merged.width = outW;
+      merged.height = outH;
+      const mCtx = merged.getContext("2d");
+      mCtx.fillStyle = "#ffffff";
+      mCtx.fillRect(0, 0, outW, outH);
+      mCtx.drawImage(bgCanvas, 0, 0, outW, outH);
+      mCtx.drawImage(drawCanvas, 0, 0, outW, outH);
+
+      try {
+        return merged.toDataURL("image/jpeg", 0.65);
+      } catch (err) {
+        console.error("Błąd eksportu obrazka:", err);
+        return "";
+      }
+    }
+
+    function finishClockTest() {
+      if (clockFinished) return;
+      clockFinished = true;
+      clearInterval(clockTimerId);
+
+      const elapsedSec = clockStartMs > 0
+        ? Math.min(120, Math.round((Date.now() - clockStartMs) / 1000))
+        : 0;
+      const imageBase64 = exportCompressedImageBase64();
+
+      // Najpierw przełączamy ekran, aby interfejs nigdy nie utknął na zapisie
+      showSection("screen-end");
+
+      postToSheet({
+        test: "zegarki_obraz",
+        participantId,
+        timestampIso: new Date().toISOString(),
+        elapsedSec,
+        imageBase64
+      });
+    }
+
+    document.getElementById("begin-clock-btn").addEventListener("click", () => {
+      clockFinished = false;
+      strokes = [];
+      showSection("screen-clock-run");
+      syncCanvasSizes();
+      loadClockImageWithFallback();
+      clockStartMs = Date.now();
+
+      postToSheet({
+        test: "zegarki_start",
+        participantId,
+        timestampIso: new Date().toISOString(),
+        elapsedSec: 0
+      });
+
+      const timerEl = document.getElementById("clock-timer");
+      timerEl.textContent = "02:00";
+      let left = 120;
+      clearInterval(clockTimerId);
+      clockTimerId = setInterval(() => {
+        left--;
+        const m = String(Math.floor(Math.max(left, 0) / 60)).padStart(2, "0");
+        const s = String(Math.max(left, 0) % 60).padStart(2, "0");
+        timerEl.textContent = `${m}:${s}`;
+        if (left <= 0) {
+          finishClockTest();
+        }
+      }, 1000);
+    });
+
+    document.getElementById("finish-clock-btn").addEventListener("click", finishClockTest);
+  </script>
+</body>
+</html>
